@@ -17,7 +17,7 @@ on:
       flags:
         description: "Flags passed to the Android build script (edit this line to change the build)"
         required: true
-        default: "--api-level=21 --enable-openssl --disable-x86 --disable-x86_64"
+        default: "--api-level=21 --enable-openssl --disable-x86 --disable-x86-64"
 
 jobs:
   build-android:
