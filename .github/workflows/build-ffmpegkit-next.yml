@@ -28,7 +28,7 @@ jobs:
       - name: Check out FFmpegKitNext
         uses: actions/checkout@v4
         with:
-          repository: https://github.com/arthenica/ffmpeg-kit-next
+          repository: arthenica/ffmpeg-kit-next
           ref: ${{ inputs.ref }}
           path: ffmpeg-kit-next
 
