@@ -13,7 +13,7 @@ on:
       ref:
         description: "Branch or tag of arthenica/ffmpeg-kit-next to build (e.g. main, or a release tag)"
         required: true
-        default: "main"
+        default: "v8.1.1"
       flags:
         description: "Flags passed to the Android build script (edit this line to change the build)"
         required: true
@@ -28,7 +28,7 @@ jobs:
       - name: Check out FFmpegKitNext
         uses: actions/checkout@v4
         with:
-          repository: arthenica/ffmpeg-kit-next
+          repository: https://github.com/arthenica/ffmpeg-kit-next
           ref: ${{ inputs.ref }}
           path: ffmpeg-kit-next
 
