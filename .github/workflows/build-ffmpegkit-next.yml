@@ -59,6 +59,13 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/27.3.13750724" >> "$GITHUB_ENV"
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          
+      - name: Patch binder.c for API < 24
+        working-directory: ffmpeg-kit-next
+        run: |
+          FILE=android/ffmpeg-kit-next-android-lib/src/main/cpp/compat/android/binder.c
+          sed -i 's/^static void android_binder_threadpool_init(void)/__attribute__((unused)) static void android_binder_threadpool_init(void)/' "$FILE"
+          grep -n '__attribute__((unused)) static void android_binder_threadpool_init' "$FILE"
 
       - name: Show the options this version of the script supports
         working-directory: ffmpeg-kit-next
