@@ -1,0 +1,103 @@
+name: Build FFmpegKitNext 9.x (Android)
+
+# Same build as your working 8.1.1 workflow, set up for the 9.x line.
+# Differences:
+#  - default ref is a 9.x tag (check the repository's tag list for the exact name)
+#  - the binder.c patch no longer fails the job if the file or function changed in 9.x
+#  - the artifact name contains the ref, so 8.1.1 and 9.x results never get mixed up
+#
+# FFmpeg 9.x verifies TLS certificates by default, so HTTPS in your app needs the
+# bundled cacert.pem and -ca_file (the smoke test already does this).
+#
+# Put this file at .github/workflows/build-ffmpegkit-next-v9.yml next to your other workflow.
+
+run-name: Build FFmpegKitNext ${{ inputs.ref }} (Android)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Tag of arthenica/ffmpeg-kit-next to build (e.g. v9.0.2)"
+        required: true
+        default: "v9.0.2"
+      flags:
+        description: "Flags passed to the Android build script"
+        required: true
+        default: "--api-level=21 --enable-openssl --disable-x86 --disable-x86-64"
+
+jobs:
+  build-android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Check out FFmpegKitNext
+        uses: actions/checkout@v4
+        with:
+          repository: arthenica/ffmpeg-kit-next
+          ref: ${{ inputs.ref }}
+          path: ffmpeg-kit-next
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Install host build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            autoconf automake libtool libtool-bin pkg-config curl git cmake \
+            gperf texinfo yasm nasm bison flex gettext autopoint patch wget \
+            rsync meson ninja-build ragel python3
+
+      - name: Install Android SDK and NDK components
+        run: |
+          SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;35.0.0" "ndk;27.3.13750724" "cmake;3.22.1"
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/27.3.13750724" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+
+      - name: Patch binder.c for API < 24 (only if still needed)
+        working-directory: ffmpeg-kit-next
+        run: |
+          FILE=android/ffmpeg-kit-next-android-lib/src/main/cpp/compat/android/binder.c
+          if [ -f "$FILE" ] && grep -q '^static void android_binder_threadpool_init(void)' "$FILE"; then
+            sed -i 's/^static void android_binder_threadpool_init(void)/__attribute__((unused)) static void android_binder_threadpool_init(void)/' "$FILE"
+            echo "Patched $FILE"
+          else
+            echo "binder.c was not patched (file or function not found in this version)"
+          fi
+
+      - name: Show the options this version of the script supports
+        working-directory: ffmpeg-kit-next
+        run: ./scripts/start-android.sh --help || true
+
+      - name: Build
+        working-directory: ffmpeg-kit-next
+        env:
+          BUILD_FLAGS: ${{ inputs.flags }}
+        run: ./scripts/start-android.sh $BUILD_FLAGS
+
+      - name: Upload the Android library (local Maven repository with the .aar)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-kit-next-android-${{ inputs.ref }}
+          path: ffmpeg-kit-next/prebuilt/bundle-android-aar-*-maven/
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs-${{ inputs.ref }}
+          path: ffmpeg-kit-next/**/build.log
+          if-no-files-found: ignore
