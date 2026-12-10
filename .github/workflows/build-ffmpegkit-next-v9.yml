@@ -19,7 +19,7 @@ on:
       ref:
         description: "Tag of arthenica/ffmpeg-kit-next to build (e.g. v9.0.2)"
         required: true
-        default: "v9.0.2"
+        default: "v9.0.0"
       flags:
         description: "Flags passed to the Android build script"
         required: true
