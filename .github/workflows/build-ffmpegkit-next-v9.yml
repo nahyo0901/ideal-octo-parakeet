@@ -1,23 +1,31 @@
 name: Build FFmpegKitNext 9.x (Android)
 
-# Builds arthenica/ffmpeg-kit-next for Android on a GitHub-hosted Ubuntu runner,
-# so nothing has to be installed on your Windows PC.
+# Same build as your working 8.1.1 workflow, set up for the 9.x line.
+# Differences:
+#  - default ref is a 9.x tag (check the repository's tag list for the exact name)
+#  - the build script is ./android.sh in the project root (8.1.1 used ./scripts/start-android.sh)
+#  - option names use the --enable-lib-* / --disable-arch-* style shown in the 9.x docs
+#  - the binder.c patch no longer fails the job if the file or function changed in 9.x
+#  - the artifact name contains the ref, so 8.1.1 and 9.x results never get mixed up
 #
-# Put this file at .github/workflows/build-ffmpegkit-next.yml in a NEW PUBLIC
-# repository of your own (public repos get free Actions minutes), then open the
-# Actions tab, pick this workflow and press "Run workflow".
+# FFmpeg 9.x verifies TLS certificates by default, so HTTPS in your app needs the
+# bundled cacert.pem and -ca_file (the smoke test already does this).
+#
+# Put this file at .github/workflows/build-ffmpegkit-next-v9.yml next to your other workflow.
+
+run-name: Build FFmpegKitNext ${{ inputs.ref }} (Android)
 
 on:
   workflow_dispatch:
     inputs:
       ref:
-        description: "Branch or tag of arthenica/ffmpeg-kit-next to build (e.g. main, or a release tag)"
+        description: "Tag of arthenica/ffmpeg-kit-next to build (e.g. v9.0.2)"
         required: true
         default: "v9.0.2"
       flags:
-        description: "Flags passed to the Android build script (edit this line to change the build)"
+        description: "Flags passed to the Android build script"
         required: true
-        default: "--api-level=21 --enable-openssl --disable-x86 --disable-x86-64"
+        default: "--api-level=21 --enable-lib-openssl --disable-arch-x86 --disable-arch-x86-64"
 
 jobs:
   build-android:
@@ -59,35 +67,39 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/27.3.13750724" >> "$GITHUB_ENV"
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
-          
-      - name: Patch binder.c for API < 24
+
+      - name: Patch binder.c for API < 24 (only if still needed)
         working-directory: ffmpeg-kit-next
         run: |
           FILE=android/ffmpeg-kit-next-android-lib/src/main/cpp/compat/android/binder.c
-          sed -i 's/^static void android_binder_threadpool_init(void)/__attribute__((unused)) static void android_binder_threadpool_init(void)/' "$FILE"
-          grep -n '__attribute__((unused)) static void android_binder_threadpool_init' "$FILE"
+          if [ -f "$FILE" ] && grep -q '^static void android_binder_threadpool_init(void)' "$FILE"; then
+            sed -i 's/^static void android_binder_threadpool_init(void)/__attribute__((unused)) static void android_binder_threadpool_init(void)/' "$FILE"
+            echo "Patched $FILE"
+          else
+            echo "binder.c was not patched (file or function not found in this version)"
+          fi
 
       - name: Show the options this version of the script supports
         working-directory: ffmpeg-kit-next
-        run: ./scripts/start-android.sh --help || true
+        run: ./android.sh --help || true
 
       - name: Build
         working-directory: ffmpeg-kit-next
         env:
           BUILD_FLAGS: ${{ inputs.flags }}
-        run: ./scripts/start-android.sh $BUILD_FLAGS
+        run: ./android.sh $BUILD_FLAGS
 
       - name: Upload the Android library (local Maven repository with the .aar)
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: ffmpeg-kit-next-android
+          name: ffmpeg-kit-next-android-${{ inputs.ref }}
           path: ffmpeg-kit-next/prebuilt/bundle-android-aar-*-maven/
 
       - name: Upload build logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-logs
+          name: build-logs-${{ inputs.ref }}
           path: ffmpeg-kit-next/**/build.log
           if-no-files-found: ignore
